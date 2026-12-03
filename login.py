@@ -7023,6 +7023,7 @@ def process_device_login(device):
                 _P_OK = os.path.join(IMG_DIR, "okcode.bmp")
                 _P_SOM = os.path.join(IMG_DIR, "codesom.bmp")
                 _P_NEW_GETCODE = os.path.join(IMG_DIR, "new-getcode.bmp")
+                _P_INVITATION_CODE = os.path.join(IMG_DIR, "setcode", "invitation-code.bmp")
 
                 def _norm_code(t):
                     """เทียบแบบตัดช่องว่าง/สัญลักษณ์ และไม่สนตัวพิมพ์เล็กใหญ่"""
@@ -7199,22 +7200,26 @@ def process_device_login(device):
 
                 # Watch briefly for the alternate get-code screen after confirmation.
                 new_gc_deadline = time.time() + 10
-                gui_log(serial, "Checking for new-getcode.bmp for 10 seconds...", step="new-getcode Wait")
+                gui_log(serial, "Checking for new-getcode.bmp or invitation-code.bmp for 10 seconds...", step="getcode Recovery Wait")
                 while time.time() < new_gc_deadline:
                     check_device_reset(serial, cycle_start)
                     img = get_screen_capture(device)
-                    if img is not None and img_search_best(img, _P_NEW_GETCODE, threshold=0.9):
-                        gui_log(serial, "new-getcode.bmp found — spamming ESC until cancel.bmp...", step="new-getcode ESC")
+                    recovery_screen_found = (img is not None and (
+                        img_search_best(img, _P_NEW_GETCODE, threshold=0.9)
+                        or img_search_best(img, _P_INVITATION_CODE, threshold=0.9)
+                    ))
+                    if recovery_screen_found:
+                        gui_log(serial, "new-getcode.bmp or invitation-code.bmp found — using the existing cancel-screen key flow...", step="getcode Recovery Key")
                         while True:
                             check_device_reset(serial, cycle_start)
-                            device.shell("input keyevent 111")  # KEYCODE_ESCAPE
-                            time.sleep(0.4)
-                            img_back = get_screen_capture(device)
-                            pts_cancel = img_search_best(img_back, _P_CANCEL, threshold=0.9) if img_back is not None else []
+                            device.shell("input keyevent 4")  # Existing screen-dismiss key used elsewhere in login.py
+                            time.sleep(1.0)
+                            img_close = fast_screencap(device)
+                            pts_cancel = img_search(img_close, _P_CANCEL, threshold=0.9) if img_close is not None else []
                             if pts_cancel:
                                 xc, yc = pts_cancel[0]
-                                gui_log(serial, f"cancel.bmp found ({xc},{yc}) — closing new-getcode screen", step="new-getcode Esc")
-                                click_cancel_until_gone(device, serial, xc, yc, step="new-getcode Esc")
+                                gui_log(serial, f"cancel.bmp found ({xc},{yc}) — closing getcode screen", step="getcode Recovery Cancel")
+                                click_cancel_until_gone(device, serial, xc, yc, step="getcode Recovery Cancel")
                                 new_getcode_recovered = True
                                 break
                         break
