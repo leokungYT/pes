@@ -75,6 +75,7 @@ _gui_queue    = _queue_mod.Queue()   # thread-safe queue for all GUI updates
 
 # ── โหลด config จาก config.py ──────────────────────────────────────────────
 from config import EVENT_IMG, DO_BOX, DO_GACHA, HERO_LIST, IMG_DIR, INPUT_DIR, LOGIN_SUCCESS_DIR, FIND_HERO, HERO_IMG_MAP, GACHA_FREE, HERO_LIST_FREE, DEBUG_OCR, CHECK_COIN, GACHA_FREE_LOOPS, NOSCAN, SKIPANIMATION
+IMG_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), IMG_DIR))
 try:
     from config import GACHA_CHECK
 except ImportError:
@@ -6883,6 +6884,7 @@ def process_device_login(device):
                                         f"mean={float(img.mean()):.0f} std={float(img.std()):.0f} "
                                         f"tmpl={'None' if _t8 is None else _t8.shape} "
                                         f"resolved={_rp8} exists={os.path.exists(_rp8)} "
+                                        f"script={_SCRIPT_DIR} cwd={os.getcwd()} "
                                         f"play8={img_match_score(img, _p8p):.2f} "
                                         f"play8fix={img_match_score(img, os.path.join(IMG_DIR, 'play8fix.bmp')):.2f}",
                                 step="play8 Diag")

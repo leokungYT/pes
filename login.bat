@@ -1,5 +1,6 @@
 @echo off
 title PES Bot Runner with AutoUpdate
+cd /d "%~dp0"
 
 :loop
 echo ------------------------------------------
