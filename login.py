@@ -7203,12 +7203,22 @@ def process_device_login(device):
                 while time.time() < new_gc_deadline:
                     check_device_reset(serial, cycle_start)
                     img = get_screen_capture(device)
-                    if img is not None and img_search_best(img, _P_NEW_GETCODE, threshold=0.9):
-                        gui_log(serial, "new-getcode.bmp found — spamming ESC until cancel.bmp...", step="getcode Recovery ESC")
+                    pts_new_getcode = img_search_best(img, _P_NEW_GETCODE, threshold=0.9) if img is not None else []
+                    if pts_new_getcode:
+                        gui_log(serial, "new-getcode.bmp found — clicking until it disappears...", step="getcode Recovery Click")
                         while True:
                             check_device_reset(serial, cycle_start)
-                            device.shell("input keyevent 111")  # KEYCODE_ESCAPE
-                            time.sleep(1.0)
+                            img_new = get_screen_capture(device)
+                            pts_new_getcode = img_search_best(img_new, _P_NEW_GETCODE, threshold=0.9) if img_new is not None else []
+                            if not pts_new_getcode:
+                                gui_log(serial, "new-getcode.bmp disappeared — waiting for cancel.bmp...", step="getcode Recovery Cancel Wait")
+                                break
+                            x_new, y_new = pts_new_getcode[0]
+                            device.shell(f"input swipe {x_new} {y_new} {x_new} {y_new} 100")
+                            time.sleep(0.5)
+
+                        while True:
+                            check_device_reset(serial, cycle_start)
                             img_close = fast_screencap(device)
                             pts_cancel = img_search(img_close, _P_CANCEL, threshold=0.9) if img_close is not None else []
                             if pts_cancel:
