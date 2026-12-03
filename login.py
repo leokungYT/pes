@@ -7022,6 +7022,7 @@ def process_device_login(device):
                 _P_CANCEL = os.path.join(IMG_DIR, "cancel.bmp")
                 _P_OK = os.path.join(IMG_DIR, "okcode.bmp")
                 _P_SOM = os.path.join(IMG_DIR, "codesom.bmp")
+                _P_NEW_GETCODE = os.path.join(IMG_DIR, "new-getcode.bmp")
 
                 def _norm_code(t):
                     """เทียบแบบตัดช่องว่าง/สัญลักษณ์ และไม่สนตัวพิมพ์เล็กใหญ่"""
@@ -7052,6 +7053,7 @@ def process_device_login(device):
                                 or img_search_best(img_c, _P_SOM, threshold=0.9))
 
                 code_done = False
+                new_getcode_recovered = False
                 for _gc_round in range(3):
                     # ── รอบที่ 2 เป็นต้นไป: เริ่มใหม่จาก getcode4 (กดจนกว่าช่องกรอกจะโผล่) ──
                     if _gc_round > 0:
@@ -7195,12 +7197,35 @@ def process_device_login(device):
                             gui_log(serial, f"กด cancel ({xc},{yc}) ครั้งที่ {_c_try+1}", step="getcode Cancel")
                             time.sleep(1.2)
 
-                if not code_done:
+                # Watch briefly for the alternate get-code screen after confirmation.
+                new_gc_deadline = time.time() + 10
+                gui_log(serial, "Checking for new-getcode.bmp for 10 seconds...", step="new-getcode Wait")
+                while time.time() < new_gc_deadline:
+                    check_device_reset(serial, cycle_start)
+                    img = get_screen_capture(device)
+                    if img is not None and img_search_best(img, _P_NEW_GETCODE, threshold=0.9):
+                        gui_log(serial, "new-getcode.bmp found — spamming ESC until cancel.bmp...", step="new-getcode ESC")
+                        while True:
+                            check_device_reset(serial, cycle_start)
+                            device.shell("input keyevent 111")  # KEYCODE_ESCAPE
+                            time.sleep(0.4)
+                            img_back = get_screen_capture(device)
+                            pts_cancel = img_search_best(img_back, _P_CANCEL, threshold=0.9) if img_back is not None else []
+                            if pts_cancel:
+                                xc, yc = pts_cancel[0]
+                                gui_log(serial, f"cancel.bmp found ({xc},{yc}) — closing new-getcode screen", step="new-getcode Esc")
+                                click_cancel_until_gone(device, serial, xc, yc, step="new-getcode Esc")
+                                new_getcode_recovered = True
+                                break
+                        break
+                    time.sleep(0.3)
+
+                if not code_done and not new_getcode_recovered:
                     gui_log(serial, "ลองกรอกโค้ดครบ 3 รอบแล้วยังไม่ผ่าน — ไป step ถัดไป", step="getcode Give Up")
 
                 # Wait for result: okcode.bmp or codesom.bmp
                 gui_log(serial, "Waiting for okcode or codesom result...", step="Code Result")
-                while True:
+                while not new_getcode_recovered:
                     check_device_reset(serial, cycle_start)
                     img = get_screen_capture(device)
                     if img is not None:
@@ -7221,6 +7246,8 @@ def process_device_login(device):
 
                 # Spam Back until cancel.bmp appears, then click cancel (2 rounds)
                 for cancel_round in range(1, 3):
+                    if new_getcode_recovered:
+                        break
                     gui_log(serial, f"Spamming Back until cancel.bmp (round {cancel_round}/2)...", step=f"GetCode Back R{cancel_round}")
                     while True:
                         check_device_reset(serial, cycle_start)
@@ -7239,29 +7266,32 @@ def process_device_login(device):
 
                 # Wait and click fixcode.bmp before proceeding to Box
                 #   กดซ้ำ 5 รอบเผื่อกดไม่ติด — ถ้ารูปหายไปก่อนครบ 5 ก็ถือว่าติดแล้ว หยุดกดไปต่อเลย
-                gui_log(serial, "Waiting for fixcode.bmp...", step="fixcode Wait")
-                fc_clicked = 0
-                while True:
-                    check_device_reset(serial, cycle_start)
-                    img = get_screen_capture(device)
-                    if img is not None:
-                        pts_fc = img_search_best(img, os.path.join(IMG_DIR, "fixcode.bmp"), threshold=0.9)
-                        if pts_fc:
-                            x, y = pts_fc[0]
-                            device.shell(f"input swipe {x} {y} {x} {y} 100")
-                            fc_clicked += 1
-                            gui_log(serial, f"Clicked fixcode.bmp ({x},{y}) ครั้งที่ {fc_clicked}/5", step="fixcode Click")
-                            if fc_clicked >= 5:
-                                gui_log(serial, "กด fixcode ครบ 5 ครั้ง → ไปต่อ", step="fixcode Done")
+                if not new_getcode_recovered:
+                    gui_log(serial, "Waiting for fixcode.bmp...", step="fixcode Wait")
+                    fc_clicked = 0
+                    while True:
+                        check_device_reset(serial, cycle_start)
+                        img = get_screen_capture(device)
+                        if img is not None:
+                            pts_fc = img_search_best(img, os.path.join(IMG_DIR, "fixcode.bmp"), threshold=0.9)
+                            if pts_fc:
+                                x, y = pts_fc[0]
+                                device.shell(f"input swipe {x} {y} {x} {y} 100")
+                                fc_clicked += 1
+                                gui_log(serial, f"Clicked fixcode.bmp ({x},{y}) ครั้งที่ {fc_clicked}/5", step="fixcode Click")
+                                if fc_clicked >= 5:
+                                    gui_log(serial, "กด fixcode ครบ 5 ครั้ง → ไปต่อ", step="fixcode Done")
+                                    time.sleep(1.0)
+                                    break
+                                time.sleep(0.6)
+                            elif fc_clicked > 0:
+                                # กดไปแล้วและรูปหายไป = ติดแล้ว ไม่ต้องกดให้ครบ 5
+                                gui_log(serial, f"fixcode หายแล้ว (กดไป {fc_clicked} ครั้ง) → ไปต่อ", step="fixcode Done")
                                 time.sleep(1.0)
                                 break
-                            time.sleep(0.6)
-                        elif fc_clicked > 0:
-                            # กดไปแล้วและรูปหายไป = ติดแล้ว ไม่ต้องกดให้ครบ 5
-                            gui_log(serial, f"fixcode หายแล้ว (กดไป {fc_clicked} ครั้ง) → ไปต่อ", step="fixcode Done")
-                            time.sleep(1.0)
-                            break
-                    time.sleep(0.5)
+                        time.sleep(0.5)
+                else:
+                    gui_log(serial, "new-getcode recovery complete — continue with configured steps", step="GetCode Recovery Done")
 
                 gui_log(serial, "GetCode completed!", step="GetCode Done")
 

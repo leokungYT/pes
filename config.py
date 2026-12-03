@@ -77,7 +77,7 @@ ONLY_GACHA500 = 0
 # ── Gacha + Check Mode ──────────────────────────────
 # 1 = สุ่มกาชาเสร็จแล้วกด backhome ต่อด้วยค้นหาฮีโร่ทันที
 # 0 = ข้าม
-GACHA_CHECK = 0
+GACHA_CHECK = 1
 
 # ── Gacha + Find Mode (DO_GACHA) ────────────────────
 # 1 = สุ่มกาชาแบบเสียเงิน (DO_GACHA) เสร็จแล้ว "ไม่ต้อง clear app"
@@ -318,7 +318,7 @@ SKIPANIMATION = 1
 # ── Login Fast Mode ───────────────────────────────
 # 1 = เจอ checkpointlogin ปุ๊บ clear app จบรอบทันที (เร็วสุด)
 # 0 = ทำงานปกติ (กด checkpointlogin แล้วไปต่อ)
-LOGIN_FAST = 1
+LOGIN_FAST = 0
 
 # ── Timeout ───────────────────────────────────────
 # 1 = Enable, 0 = Disable
@@ -351,10 +351,10 @@ OVERWRITE_CONFIG_ON_UPDATE = True
 # ── Get Code Sequence ─────────────────────────────
 # 1 = ทำขั้นตอน getcode (getcode1→getcode6 + พิมพ์โค้ด) ก่อน Box
 # 0 = ข้าม
-GETCODE = 0
+GETCODE = 1
 
 # ข้อความที่จะพิมพ์ในช่อง code (สามารถเปลี่ยนได้ตามต้องการ)
-GETCODE_TEXT = "CONNECT813"
+GETCODE_TEXT = "CONNECT62"
 
 # ── Get Quest Sequence ─────────────────────────────
 # 1 = ทำขั้นตอน getquest (เก็บรางวัลเควส) ก่อน Box
