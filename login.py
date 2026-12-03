@@ -6007,6 +6007,36 @@ def gacha_free_mode(device, cycle_start, serial, original_name, file_path, coin_
     raw_found_heroes = []  # เก็บชื่อฮีโร่ที่เจอจากทุก loop
     end_swip_detected = False
     end_gachafree_detected = False  # เจอ endgachafree1 → จบ Gacha Free ทันที
+    backgachafree_swipe_mode = False  # หลังเจอเหรียญไม่พอ ให้ใช้รอบที่เหลือเลื่อนอย่างเดียว
+
+    def _handle_backgachafree(img_popup, loop_num):
+        """ปิด popup ไม่มีเหรียญด้วย backgachafree1 แล้วเลื่อนไปตู้ถัดไปหนึ่งครั้ง."""
+        if img_popup is None or not img_search_best(
+            img_popup, os.path.join(IMG_DIR, "backgachafree.bmp"), threshold=0.95
+        ):
+            return False
+
+        gui_log(serial, f"[Loop {loop_num}] backgachafree.bmp detected — closing empty-coin banner", step="Back GachaFree")
+        button_deadline = time.time() + 10
+        while time.time() < button_deadline:
+            check_device_reset(serial, cycle_start)
+            img_button = get_screen_capture(device)
+            pts_button = img_search_best(
+                img_button, os.path.join(IMG_DIR, "backgachafree1.bmp"), threshold=0.95
+            ) if img_button is not None else []
+            if pts_button:
+                x_button, y_button = pts_button[0]
+                device.shell(f"input swipe {x_button} {y_button} {x_button} {y_button} 100")
+                gui_log(serial, f"Clicked backgachafree1.bmp ({x_button},{y_button})", step="Back GachaFree Click")
+                time.sleep(1.0)
+                device.shell("input swipe 618 308 54 306 3000")
+                gui_log(serial, "Swiped once to skip the empty-coin banner", step="Back GachaFree Swipe")
+                time.sleep(2.0)
+                return True
+            time.sleep(0.3)
+
+        gui_log(serial, "backgachafree1.bmp not found within 10s", step="Back GachaFree Timeout", status="stuck")
+        return False
 
     # ── เลือกว่าจะหา popup ตัวไหน ──────────────────────────────
     #   เปิด GACHA_FREE=1 + FIND_HERO=1 (เปิดหาตัว) → หา no-coingachafree1.bmp
@@ -6021,6 +6051,12 @@ def gacha_free_mode(device, cycle_start, serial, original_name, file_path, coin_
             break
         gui_log(serial, f"=== Gacha Free Loop {loop_num}/{GACHA_FREE_LOOPS} ===", step=f"Loop {loop_num}")
 
+        if backgachafree_swipe_mode:
+            gui_log(serial, f"[Loop {loop_num}] Skip gachafree1 search; swipe to next banner", step="Back GachaFree Swipe")
+            device.shell("input swipe 618 308 54 306 3000")
+            time.sleep(2.0)
+            continue
+
         # 2a. เลื่อนหา gachafree1.bmp (เช็คก่อน → ไม่เจอ → เลื่อน, ครบ max_miss รอบ = break ไป step ต่อไป)
         gui_log(serial, f"[Loop {loop_num}] Looking for gachafree1.bmp...", step="Swipe Free")
         found_free = False
@@ -6029,12 +6065,17 @@ def gacha_free_mode(device, cycle_start, serial, original_name, file_path, coin_
         next_first_seen = None  # ติดตาม next.bmp ค้าง
         endswip_first_seen = None  # ติดตาม endswip.bmp ค้าง
         nocoin_free_handled = False  # กด Back ปิด no-coingachafree1 ไปแล้วหรือยัง (กดรอบเดียว)
+        backgachafree_skipped = False
 
         while miss_count < max_miss:
             check_device_reset(serial, cycle_start)
 
             img = get_screen_capture(device)
             if img is not None:
+                if _handle_backgachafree(img, loop_num):
+                    backgachafree_skipped = True
+                    backgachafree_swipe_mode = True
+                    break
                 if _check_fixgachafree(img, cycle_start):
                     miss_count = 0  # รีเซ็ตการนับเผื่อให้มันหา gachafree1 ต่อได้โดยไม่หลุด loop
                     continue
@@ -6132,6 +6173,10 @@ def gacha_free_mode(device, cycle_start, serial, original_name, file_path, coin_
             device.shell("input swipe 618 308 54 306 3000")
             time.sleep(2.0)
 
+        if backgachafree_skipped:
+            gui_log(serial, f"[Loop {loop_num}] Empty-coin banner skipped; continuing configured loops", step="Back GachaFree Continue")
+            continue
+
         if not found_free:
             gui_log(serial, f"[Loop {loop_num}] เลื่อนครบ {max_miss} รอบแล้วไม่เจอ gachafree1 → break ไป step ถัดไป", step="Free Done")
             break
@@ -6147,6 +6192,10 @@ def gacha_free_mode(device, cycle_start, serial, original_name, file_path, coin_
             _check_fixcoin()  # priority #1
             img = get_screen_capture(device)
             if img is not None:
+                if _handle_backgachafree(img, loop_num):
+                    backgachafree_skipped = True
+                    backgachafree_swipe_mode = True
+                    break
                 # เจอ endgachafree1 → จบ Gacha Free ทันที (ไม่ส่ง file-error)
                 if img_search(img, os.path.join(IMG_DIR, "endgachafree1.bmp"), threshold=0.95):
                     gui_log(serial, f"[Loop {loop_num}] 🛑 เจอ endgachafree1 (ตอนรอ gachafree2) → จบ Gacha Free ทันที", step="End GachaFree")
@@ -6174,6 +6223,10 @@ def gacha_free_mode(device, cycle_start, serial, original_name, file_path, coin_
         # เจอ endgachafree1 → จบลูปสุ่มฟรีทั้งหมด ไปขั้นตอนจบรอบ (ต้องเช็คก่อน file-error)
         if end_gachafree_detected:
             break
+
+        if backgachafree_skipped:
+            gui_log(serial, f"[Loop {loop_num}] Empty-coin banner skipped; continuing configured loops", step="Back GachaFree Continue")
+            continue
 
         # เจอ no-coingachafree1 → ข้าม loop นี้ ไปเลื่อนหา gachafree1 ใหม่ (ไม่ส่ง file-error)
         if nocoin_free_gf2:
